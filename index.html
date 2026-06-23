@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ASCF 闭源框架维护排查助手</title>
+<style>
+  :root{
+    --bg:#f4f5f7;
+    --card:#ffffff;
+    --border:#e5e7eb;
+    --border-strong:#d1d5db;
+    --text:#1f2937;
+    --muted:#6b7280;
+    --primary:#2563eb;
+    --primary-d:#1d4ed8;
+    --primary-soft:#eff6ff;
+    --warn-bg:#fff7ed;
+    --warn-border:#fdba74;
+    --warn-text:#9a3412;
+    --ok:#059669;
+    --out-bg:#f8fafc;
+    --out-border:#e2e8f0;
+    --radius:14px;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,"Courier New",monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--primary);}
+  .wrap{max-width:1280px;margin:0 auto;padding:18px 18px 60px;}
+
+  /* Header */
+  header.top{margin-bottom:14px;}
+  header.top h1{font-size:20px;margin:0 0 4px;letter-spacing:.5px;}
+  header.top .sub{color:var(--muted);font-size:13px;margin:0;}
+
+  /* Warning banner */
+  .warn{
+    background:var(--warn-bg);
+    border:1px solid var(--warn-border);
+    color:var(--warn-text);
+    border-radius:var(--radius);
+    padding:12px 14px;
+    margin:12px 0 16px;
+    font-size:13px;
+    display:flex;gap:10px;align-items:flex-start;
+  }
+  .warn .ic{font-size:16px;line-height:1.4;}
+  .warn b{font-weight:700;}
+
+  /* Toolbar */
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+  .btn{
+    border:1px solid var(--border-strong);
+    background:#fff;color:var(--text);
+    border-radius:9px;padding:8px 14px;font-size:13px;cursor:pointer;
+    transition:.12s ease;font-family:inherit;line-height:1.2;
+  }
+  .btn:hover{border-color:var(--primary);color:var(--primary);}
+  .btn:active{transform:translateY(1px);}
+  .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff;}
+  .btn-primary:hover{background:var(--primary-d);border-color:var(--primary-d);color:#fff;}
+  .btn-ghost{padding:5px 10px;font-size:12px;}
+  .btn-danger:hover{border-color:#dc2626;color:#dc2626;}
+
+  /* Layout */
+  .grid{display:grid;grid-template-columns:minmax(340px,420px) 1fr;gap:16px;align-items:start;}
+  @media (max-width:920px){.grid{grid-template-columns:1fr;}}
+
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:16px;
+  }
+  .form-card{position:sticky;top:14px;}
+  @media (max-width:920px){.form-card{position:static;}}
+
+  .card h2{font-size:14px;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border);}
+
+  .field{margin-bottom:14px;}
+  .field:last-child{margin-bottom:0;}
+  label.lbl{display:block;font-size:13px;font-weight:600;margin-bottom:6px;}
+  label.lbl .req{color:#dc2626;}
+  .hint{color:var(--muted);font-size:12px;font-weight:400;margin-left:4px;}
+
+  select,textarea,input[type=text]{
+    width:100%;
+    border:1px solid var(--border-strong);
+    border-radius:9px;
+    padding:9px 10px;
+    font-size:13px;
+    font-family:inherit;
+    color:var(--text);
+    background:#fff;
+    resize:vertical;
+  }
+  textarea{min-height:64px;line-height:1.55;}
+  select:focus,textarea:focus,input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft);}
+
+  /* checklist */
+  .checklist{display:flex;flex-direction:column;gap:7px;background:var(--out-bg);border:1px solid var(--out-border);border-radius:10px;padding:10px 12px;}
+  .checklist label{display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer;font-weight:400;}
+  .checklist input{margin-top:3px;flex:0 0 auto;width:15px;height:15px;accent-color:var(--primary);cursor:pointer;}
+
+  /* Output cards */
+  .results{display:flex;flex-direction:column;gap:14px;}
+  .out-card{padding:0;overflow:hidden;}
+  .out-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:12px 14px;border-bottom:1px solid var(--border);
+  }
+  .out-head h3{font-size:14px;margin:0;display:flex;align-items:center;gap:8px;}
+  .out-head .num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:22px;height:22px;border-radius:6px;background:var(--primary-soft);
+    color:var(--primary);font-size:12px;font-weight:700;flex:0 0 auto;
+  }
+  pre.out{
+    margin:0;padding:14px;background:var(--out-bg);
+    font-family:var(--mono);font-size:12.5px;line-height:1.55;
+    white-space:pre-wrap;word-break:break-word;color:#0f172a;
+    max-height:460px;overflow:auto;
+  }
+  .copied{color:var(--ok)!important;border-color:var(--ok)!important;}
+
+  footer.foot{margin-top:26px;color:var(--muted);font-size:12px;text-align:center;line-height:1.7;}
+  footer.foot .dot{margin:0 6px;color:var(--border-strong);}
+  .badge-offline{display:inline-block;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:20px;padding:2px 10px;font-size:11px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1>🛠️ ASCF 闭源框架维护排查助手</h1>
+    <p class="sub">把客户问题脱敏整理成可复用的排查思路 · <span class="badge-offline">纯前端 · 离线 · 不联网 · 不上传</span></p>
+  </header>
+
+  <div class="warn">
+    <span class="ic">⚠️</span>
+    <div>
+      <b>安全提醒：</b>请不要填写内部源码、客户信息、真实日志、真实 action、真实文件名、token、域名、截图。
+      本工具只用于「抽象链路」整理，所有内容仅在你当前浏览器本地运行与暂存，<b>不会发送到任何服务器</b>。
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn btn-primary" id="btn-export">⬇ 导出 Markdown</button>
+    <button class="btn" id="btn-copy-all">📋 复制全部结果</button>
+    <button class="btn" id="btn-example">🧪 填充示例</button>
+    <button class="btn" id="btn-save">💾 保存草稿</button>
+    <button class="btn btn-danger" id="btn-clear">🗑 清空草稿</button>
+  </div>
+
+  <div class="grid">
+
+    <!-- ============ LEFT: FORM ============ -->
+    <section class="card form-card">
+      <h2>① 填写脱敏信息</h2>
+
+      <div class="field">
+        <label class="lbl">问题类型</label>
+        <select id="problemType">
+          <option>Web 容器类</option>
+          <option>Bridge 通信类</option>
+          <option>生命周期类</option>
+          <option>能力调用类</option>
+          <option>性能类</option>
+          <option>兼容类</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="lbl">脱敏问题现象 <span class="hint">只描述行为，不要贴真实日志</span></label>
+        <textarea id="symptom" placeholder="例：H5 调用某能力后，偶现拿不到回调，页面一直 loading"></textarea>
+      </div>
+
+      <div class="field">
+        <label class="lbl">复现概率</label>
+        <select id="reproRate">
+          <option>必现</option>
+          <option>偶现</option>
+          <option>特定机型</option>
+          <option>特定系统版本</option>
+          <option>客户环境复现</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="lbl">影响范围</label>
+        <select id="impactScope">
+          <option>单个 action</option>
+          <option>多个 action</option>
+          <option>单个页面</option>
+          <option>全部 Web 页面</option>
+          <option>未知</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="lbl">脱敏复现步骤</label>
+        <textarea id="reproSteps" placeholder="例：1. 打开某 Web 页面&#10;2. 点击触发某能力的按钮&#10;3. 连续快速点击多次&#10;4. 部分请求无回调"></textarea>
+      </div>
+
+      <div class="field">
+        <label class="lbl">预期结果</label>
+        <textarea id="expected" placeholder="例：每次调用都应收到 callback（成功或失败都要回）"></textarea>
+      </div>
+
+      <div class="field">
+        <label class="lbl">实际结果</label>
+        <textarea id="actual" placeholder="例：偶现某次调用没有任何 callback，H5 卡在 loading"></textarea>
+      </div>
+
+      <div class="field">
+        <label class="lbl">已确认链路 checklist <span class="hint">勾选你已经验证过正常的节点</span></label>
+        <div class="checklist" id="checklist"></div>
+      </div>
+
+      <div class="field">
+        <label class="lbl">当前怀疑断点</label>
+        <select id="suspectPoint">
+          <option>未确定</option>
+          <option>Web 容器层</option>
+          <option>JSBridge 注入层</option>
+          <option>协议解析层</option>
+          <option>分发层</option>
+          <option>Native 能力层</option>
+          <option>回调层</option>
+          <option>生命周期层</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- ============ RIGHT: RESULTS ============ -->
+    <div class="results">
+
+      <section class="card out-card">
+        <div class="out-head">
+          <h3><span class="num">1</span> 可复制给 CC / GPT 的安全提示词</h3>
+          <button class="btn btn-ghost copy-btn" data-target="out-safety">复制</button>
+        </div>
+        <pre class="out" id="out-safety"></pre>
+      </section>
+
+      <section class="card out-card">
+        <div class="out-head">
+          <h3><span class="num">2</span> 断点清单（按层）</h3>
+          <button class="btn btn-ghost copy-btn" data-target="out-breakpoints">复制</button>
+        </div>
+        <pre class="out" id="out-breakpoints"></pre>
+      </section>
+
+      <section class="card out-card">
+        <div class="out-head">
+          <h3><span class="num">3</span> 脱敏日志字段模板</h3>
+          <button class="btn btn-ghost copy-btn" data-target="out-log">复制</button>
+        </div>
+        <pre class="out" id="out-log"></pre>
+      </section>
+
+      <section class="card out-card">
+        <div class="out-head">
+          <h3><span class="num">4</span> 最小复现 demo 方案</h3>
+          <button class="btn btn-ghost copy-btn" data-target="out-repro">复制</button>
+        </div>
+        <pre class="out" id="out-repro"></pre>
+      </section>
+
+      <section class="card out-card">
+        <div class="out-head">
+          <h3><span class="num">5</span> 回归测试清单</h3>
+          <button class="btn btn-ghost copy-btn" data-target="out-regression">复制</button>
+        </div>
+        <pre class="out" id="out-regression"></pre>
+      </section>
+
+      <section class="card out-card">
+        <div class="out-head">
+          <h3><span class="num">6</span> 脱敏日报 / 问题复盘模板</h3>
+          <button class="btn btn-ghost copy-btn" data-target="out-report">复制</button>
+        </div>
+        <pre class="out" id="out-report"></pre>
+      </section>
+
+    </div>
+  </div>
+
+  <footer class="foot">
+    ASCF 闭源框架维护排查助手 · 纯前端离线工具
+    <span class="dot">·</span> 数据仅存于本机 localStorage
+    <span class="dot">·</span> 不联网 / 不接 API / 不上传
+    <br/>使用前请再次确认：所有内容均已脱敏。
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* 三个反引号常量（用于生成 Markdown 代码块，避免与模板字符串冲突） */
+var FENCE = "\x60\x60\x60";
+
+/* ---------- 数据定义 ---------- */
+var CHECKLIST_ITEMS = [
+  { id:"c1",  label:"H5 点击事件已触发",        layer:"Web 容器层 / H5" },
+  { id:"c2",  label:"H5 已调用 bridge 方法",     layer:"JSBridge 注入层" },
+  { id:"c3",  label:"ArkTS 接入层已收到请求",    layer:"JSBridge 注入层（接入）" },
+  { id:"c4",  label:"JSON parse 成功",           layer:"协议解析层" },
+  { id:"c5",  label:"requestId / action 存在",   layer:"协议解析层" },
+  { id:"c6",  label:"action 已进入分发层",       layer:"分发层" },
+  { id:"c7",  label:"handler 已命中",            layer:"分发层" },
+  { id:"c8",  label:"handler 已执行完成",        layer:"Native 能力层" },
+  { id:"c9",  label:"response 已生成",           layer:"Native 能力层 / 回调层" },
+  { id:"c10", label:"callback / runJavaScript 已执行", layer:"回调层" },
+  { id:"c11", label:"H5 已收到 callback",        layer:"回调层" }
+];
+
+var LS_KEY = "ascf-debug-helper-draft-v1";
+
+var EXAMPLE = {
+  problemType:"Bridge 通信类",
+  symptom:"H5 调用某能力后，偶现拿不到回调，页面一直停在 loading 状态；多数情况正常。",
+  reproRate:"偶现",
+  impactScope:"单个 action",
+  reproSteps:"1. 打开某 Web 页面\n2. 点击触发该能力的按钮\n3. 连续快速点击多次\n4. 其中个别请求一直没有回调",
+  expected:"每一次调用都应收到一次 callback（无论成功或失败都要回），页面 loading 应结束。",
+  actual:"偶现某次调用没有任何 callback，H5 一直 loading；重进页面后恢复正常。",
+  checklist:{ c1:true,c2:true,c3:true,c4:true,c5:true,c6:true,c7:true,c8:true,c9:false,c10:false,c11:false },
+  suspectPoint:"回调层"
+};
+
+/* ---------- 工具函数 ---------- */
+function $(id){ return document.getElementById(id); }
+function v(s, fb){ s=(s||"").trim(); return s ? s : (fb||"（未填写）"); }
+
+function renderChecklist(){
+  var box = $("checklist");
+  box.innerHTML = "";
+  CHECKLIST_ITEMS.forEach(function(it){
+    var lab = document.createElement("label");
+    var cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = it.id; cb.dataset.check = "1";
+    var span = document.createElement("span");
+    span.textContent = it.label;
+    lab.appendChild(cb); lab.appendChild(span);
+    box.appendChild(lab);
+  });
+}
+
+function collectData(){
+  var checklist = {};
+  CHECKLIST_ITEMS.forEach(function(it){ checklist[it.id] = $(it.id).checked; });
+  return {
+    problemType:$("problemType").value,
+    symptom:$("symptom").value,
+    reproRate:$("reproRate").value,
+    impactScope:$("impactScope").value,
+    reproSteps:$("reproSteps").value,
+    expected:$("expected").value,
+    actual:$("actual").value,
+    checklist:checklist,
+    suspectPoint:$("suspectPoint").value
+  };
+}
+
+function restoreData(d){
+  if(!d) return;
+  if(d.problemType) $("problemType").value = d.problemType;
+  if(d.reproRate) $("reproRate").value = d.reproRate;
+  if(d.impactScope) $("impactScope").value = d.impactScope;
+  if(d.suspectPoint) $("suspectPoint").value = d.suspectPoint;
+  $("symptom").value   = d.symptom   || "";
+  $("reproSteps").value= d.reproSteps|| "";
+  $("expected").value  = d.expected  || "";
+  $("actual").value    = d.actual    || "";
+  var cl = d.checklist || {};
+  CHECKLIST_ITEMS.forEach(function(it){ $(it.id).checked = !!cl[it.id]; });
+}
+
+function resetForm(){
+  $("problemType").selectedIndex = 0;
+  $("reproRate").selectedIndex = 0;
+  $("impactScope").selectedIndex = 0;
+  $("suspectPoint").selectedIndex = 0;
+  $("symptom").value = "";
+  $("reproSteps").value = "";
+  $("expected").value = "";
+  $("actual").value = "";
+  CHECKLIST_ITEMS.forEach(function(it){ $(it.id).checked = false; });
+}
+
+function checkedLabels(d){ return CHECKLIST_ITEMS.filter(function(i){return d.checklist[i.id];}).map(function(i){return i.label;}); }
+function uncheckedItems(d){ return CHECKLIST_ITEMS.filter(function(i){return !d.checklist[i.id];}); }
+
+/* ---------- 生成器 1：安全提示词 ---------- */
+function genSafety(d){
+  var checked = checkedLabels(d);
+  var unchecked = uncheckedItems(d).map(function(i){return i.label;});
+  var checkedStr = checked.length ? checked.map(function(s){return "  - "+s;}).join("\n") : "  （暂无）";
+  var uncheckedStr = unchecked.length ? unchecked.map(function(s){return "  - "+s;}).join("\n") : "  （全部已确认）";
+
+  return [
+"你是一名资深 HarmonyOS / ASCF 框架排查顾问。",
+"我正在维护一套【闭源】ASCF 框架，受保密协议约束。请在以下边界内协助分析，不要越界追问：",
+"",
+"【信息边界 — 我不能提供，你也不要索取】",
+"1. 不能提供框架源码 / 类名 / 包名 / 真实文件名",
+"2. 不能提供内部真实日志原文",
+"3. 不能提供客户信息、业务数据、截图",
+"4. 不能提供真实 action 名、namespace、域名、token、IP",
+"5. 你只能基于「抽象链路」与「通用工程经验」分析，不得假设具体业务",
+"",
+"【抽象调用链路（统一术语）】",
+"H5 点击",
+"→ bridge.send(request)",
+"→ ArkTS 接入层接收",
+"→ JSON 解析",
+"→ 协议校验（requestId / action / version）",
+"→ 分发层（action → handler）",
+"→ Native 能力层（permission / enabled / mock / 执行）",
+"→ response 生成",
+"→ callback / runJavaScript 回调",
+"→ H5 收到 callback",
+"",
+"【已脱敏的问题背景】",
+"- 问题类型："+v(d.problemType),
+"- 复现概率："+v(d.reproRate),
+"- 影响范围："+v(d.impactScope),
+"- 问题现象："+v(d.symptom),
+"- 复现步骤："+v(d.reproSteps),
+"- 预期结果："+v(d.expected),
+"- 实际结果："+v(d.actual),
+"",
+"【链路确认情况】",
+"已确认正常：",
+checkedStr,
+"尚未确认 / 怀疑：",
+uncheckedStr,
+"我当前最怀疑的层："+v(d.suspectPoint,"未确定"),
+"",
+"【请你输出】",
+"1. 按「抽象链路」从前到后，给出最可能的断点排序，并说明理由",
+"2. 每个断点给出「我可以在本地最小 demo 验证的方法」",
+"3. 建议补充哪些「脱敏日志字段」来缩小范围（不要求打印敏感值）",
+"4. 给出最小复现思路与回归测试要点",
+"请只基于抽象链路推理，不要要求我贴源码或真实日志。"
+  ].join("\n");
+}
+
+/* ---------- 生成器 2：断点清单（按层） ---------- */
+function genBreakpoints(d){
+  var firstUn = uncheckedItems(d)[0];
+  var focusLayer = (d.suspectPoint && d.suspectPoint !== "未确定") ? d.suspectPoint : (firstUn ? firstUn.layer : "（链路全部确认，转向环境 / 时序 / 并发）");
+  var focusReason = firstUn
+      ? ("第一个未确认节点 = 「"+firstUn.label+"」")
+      : "checklist 已全部勾选";
+
+  function layer(title, focusName, items){
+    var star = (focusLayer.indexOf(focusName) === 0 || focusName.indexOf(focusLayer) === 0) ? "  ⭐【重点排查】" : "";
+    var lines = ["### "+title+star];
+    items.forEach(function(s){ lines.push("- [ ] "+s); });
+    return lines.join("\n");
+  }
+
+  return [
+"## 断点清单（按层自查）",
+"",
+"🔎 重点排查："+focusLayer,
+"   依据："+focusReason+"；你标记的怀疑断点 = "+v(d.suspectPoint,"未确定"),
+"",
+layer("1. Web 容器层","Web 容器层",[
+  "WebView 是否成功创建并加载完成（onPageBegin / onPageEnd 是否触发）",
+  "currentUrl 是否命中白名单（scheme / host / 本地资源放行）",
+  "是否存在 HTTP 错误 / 资源 404 / 主文档加载失败",
+  "页面是否发生重定向、二次加载、被销毁重建",
+  "标题变化 / 加载进度是否正常推进"
+]),
+"",
+layer("2. JSBridge 注入层","JSBridge 注入层",[
+  "javaScriptProxy / runJavaScript 注入对象是否存在（window 上能否取到 bridge）",
+  "注入时机是否早于 H5 调用（onPageEnd 后才注入会丢早期调用）",
+  "页面刷新 / 重定向后是否重新注入",
+  "H5 调用方法名与注入方法名是否一致",
+  "send 是否被多次注册导致重复触发"
+]),
+"",
+layer("3. 协议解析层","协议解析层",[
+  "rawRequest 是否为空 / 是否被截断",
+  "JSON.parse 是否成功（非法 JSON 是否被捕获并回 JSON_PARSE_ERROR）",
+  "requestId / action / version 字段是否齐全（缺失是否回 BAD_REQUEST）",
+  "requestId 是否全局唯一（并发是否串号）",
+  "编码 / 转义 / 超长字符串是否影响解析"
+]),
+"",
+layer("4. 分发层","分发层",[
+  "action 是否在注册表中（未知 action 是否回 UNKNOWN_ACTION）",
+  "是否正确路由到目标 handler（命名冲突 / namespace 覆盖）",
+  "handler 注册时机是否晚于调用",
+  "同一 action 是否被注册多次",
+  "分发是否吞掉异常导致既不回成功也不回失败"
+]),
+"",
+layer("5. Native 能力层","Native 能力层",[
+  "ability 是否 enabled（disabled 是否回 ABILITY_DISABLED）",
+  "permission 是否通过",
+  "是否走 mock，mock 与真实实现行为是否一致",
+  "handler 执行是否抛异常（是否被 try/catch 兜底为 INTERNAL_ERROR）",
+  "异步能力是否有超时机制（无返回是否回 TIMEOUT）"
+]),
+"",
+layer("6. 回调层","回调层",[
+  "response 是否生成（成功 / 失败两条路径都要生成）",
+  "callback 函数名是否存在于 H5（不存在是否记录日志）",
+  "runJavaScript 是否执行成功（返回值 / 异常）",
+  "回调是否只执行一次（是否重复回调 DUPLICATE_CALLBACK）",
+  "回调是否因页面已销毁而丢失（CALLBACK_LOST）"
+]),
+"",
+layer("7. 生命周期层","生命周期层",[
+  "页面已返回 / 销毁后，异步回调是否仍尝试执行并崩溃",
+  "WebView 释放后是否还持有 callback 引用",
+  "pending 请求队列在页面销毁时是否清理",
+  "前后台切换 / 息屏后定时器与回调是否错乱",
+  "页面刷新后旧 requestId 的回调是否落到新页面"
+]),
+"",
+"> 用法：从「重点排查」层开始，逐条 [ ] 验证；每确认一条就回到左侧 checklist 勾掉，断点会自动收敛。"
+  ].join("\n");
+}
+
+/* ---------- 生成器 3：脱敏日志字段模板 ---------- */
+function genLog(d){
+  return [
+"// 脱敏 Bridge 调用日志模板",
+"// 原则：只打印「是否 / 结构 / 耗时」，不打印业务参数值、不打印真实 url / token。",
+"",
+FENCE+"ts",
+"const bridgeTraceLog = {",
+"  traceId:        \"trace_xxxx\",      // 全链路追踪 id（跨层串联）",
+"  requestId:      \"req_xxxx\",        // 单次请求 id（与回调一一对应）",
+"  action:         \"<action>\",        // 只打印 action 名，不打印参数",
+"  namespace:      \"<namespace>\",     // 能力命名空间（可哈希脱敏）",
+"  pageId:         \"<pageId>\",        // 脱敏",
+"  webId:          \"<webId>\",         // 脱敏",
+"  currentUrl:     \"<scheme://host/path>\", // 脱敏：去掉 query / token",
+"",
+"  rawRequestEmpty: false,            // rawRequest 是否为空",
+"  jsonParseOk:     true,             // JSON.parse 是否成功",
+"  paramsKeys:      [\"k1\",\"k2\"],      // 只打印 key，不打印 value",
+"",
+"  handlerHit:      true,             // handler 是否命中",
+"  permission:      \"granted\",        // granted / denied",
+"  enabled:         true,             // ability 是否启用",
+"  mock:            false,            // 是否走 mock",
+"",
+"  startTime:       0,                // 进入 handler 时间戳(ms)",
+"  endTime:         0,                // handler 完成时间戳(ms)",
+"  cost:            0,                // endTime - startTime",
+"",
+"  responseCode:    0,                // 0=ok，其余为错误码",
+"  responseMessage: \"ok\",            // 错误码对应文案（非业务数据）",
+"",
+"  callbackInvoked: true,             // callback 是否执行",
+"  runJsOk:         true,             // runJavaScript 是否成功",
+"  h5Received:      true,             // H5 是否收到 callback（H5 回执）",
+"",
+"  errorStackDigest: \"\"              // 仅取异常前 2~3 行摘要，去掉敏感路径",
+"};",
+FENCE,
+"",
+"// 排查口诀：沿 requestId 找一条完整链路，",
+"// 看它「停在哪个布尔值变 false / 哪个时间戳缺失」，断点即在那一层。",
+"",
+"// 本次问题建议重点观察：",
+"// 类型="+v(d.problemType)+" / 概率="+v(d.reproRate)+" / 范围="+v(d.impactScope)+" / 怀疑层="+v(d.suspectPoint,"未确定")
+  ].join("\n");
+}
+
+/* ---------- 生成器 4：最小复现 demo 方案 ---------- */
+function genRepro(d){
+  function item(code, title, build, expect){
+    return [
+      "### "+code+"（"+title+"）",
+      "- 构造："+build,
+      "- 期望："+expect,
+      ""
+    ].join("\n");
+  }
+  return [
+"## 最小复现 demo 方案",
+"",
+"> 目标：用一个独立最小 demo（1 个 H5 页面 + 1 个 mock bridge），逐个构造下列错误，",
+"> 验证框架「是否每条路径都有统一、可回调的结果」。不要在真实业务工程里复现。",
+"",
+item("UNKNOWN_ACTION","未知 action",
+  "H5 发送一个未注册的 action（如 action=\"__not_exist__\"）",
+  "分发层返回统一错误码 UNKNOWN_ACTION，并回调 H5（不能静默丢弃）"),
+item("BAD_REQUEST","请求结构非法",
+  "发送缺少 action 或缺少 requestId 的请求",
+  "协议层返回 BAD_REQUEST，message 指明缺失字段"),
+item("JSON_PARSE_ERROR","JSON 解析失败",
+  "发送一段非法 JSON 字符串（如缺引号 / 截断）",
+  "解析层捕获异常并回 JSON_PARSE_ERROR，不崩溃、不卡死"),
+item("TIMEOUT","能力超时",
+  "mock 一个 handler 故意不返回 / 延迟超过阈值",
+  "到达超时阈值后回 TIMEOUT，并清理 pending 请求"),
+item("INTERNAL_ERROR","handler 内部异常",
+  "mock handler 内部主动 throw",
+  "被统一 try/catch 兜底为 INTERNAL_ERROR，errorStack 摘要入日志"),
+item("CALLBACK_LOST","回调丢失",
+  "handler 正常返回，但 H5 回调函数名不存在 / runJavaScript 失败",
+  "框架记录「callback 未送达」日志，便于定位；不应表现为完全无痕迹"),
+item("PAGE_DESTROYED_CALLBACK","页面销毁后回调",
+  "发起异步能力后立即返回 / 销毁页面，再让能力返回",
+  "回调被安全丢弃且不崩溃；pending 队列被清理"),
+item("DUPLICATE_CALLBACK","重复回调",
+  "构造一次请求触发两次回调（如重复注册 send / 异步竞态）",
+  "同一 requestId 只生效一次，第二次被去重或被识别为 DUPLICATE_CALLBACK"),
+"> 建议：每个场景都打印第 3 块「脱敏日志字段」，对照 requestId 看链路在哪一层断。"
+  ].join("\n");
+}
+
+/* ---------- 生成器 5：回归测试清单 ---------- */
+function genRegression(d){
+  return [
+"## 回归测试清单",
+"",
+"> 改动 Bridge / 分发 / 回调 / 生命周期相关逻辑后，按此清单回归。",
+"",
+"- [ ] 正常 action 调用成功（成功路径有 callback）",
+"- [ ] 未知 action 返回 UNKNOWN_ACTION",
+"- [ ] 非法 JSON 返回 JSON_PARSE_ERROR",
+"- [ ] 缺少 action 返回 BAD_REQUEST",
+"- [ ] disabled ability 返回 ABILITY_DISABLED",
+"- [ ] handler 异常返回 INTERNAL_ERROR",
+"- [ ] 超时返回 TIMEOUT 并清理 pending",
+"- [ ] 页面返回 / 销毁后 callback 不崩溃",
+"- [ ] 页面刷新后 bridge 重新注入可用",
+"- [ ] 多次连续调用 requestId 不串号",
+"- [ ] 不同系统版本 / 机型回归一致",
+"",
+"### 本次问题相关的重点回归",
+"- 问题类型："+v(d.problemType),
+"- 复现概率："+v(d.reproRate)+"（偶现 / 特定机型需多设备多次回归）",
+"- 影响范围："+v(d.impactScope)+"（多 action / 全部页面需做面回归）",
+"- 怀疑断点："+v(d.suspectPoint,"未确定")+"（该层用例至少各跑 2 次）"
+  ].join("\n");
+}
+
+/* ---------- 生成器 6：脱敏日报 / 复盘模板 ---------- */
+function genReport(d){
+  var dateStr = new Date().toLocaleDateString("zh-CN");
+  var checked = checkedLabels(d);
+  var chain = checked.length ? checked.join(" → ") : "（待补充已验证节点）";
+  return [
+"# 脱敏排查日报 / 问题复盘（"+dateStr+"）",
+"",
+"## 今日处理问题",
+"- 类型："+v(d.problemType)+"，影响范围："+v(d.impactScope),
+"- 一句话："+v(d.symptom),
+"",
+"## 问题现象",
+v(d.actual),
+"",
+"## 复现情况",
+"- 复现概率："+v(d.reproRate),
+"- 复现步骤：",
+v(d.reproSteps),
+"",
+"## 排查链路",
+"- 已确认正常："+chain,
+"- 当前怀疑层："+v(d.suspectPoint,"未确定"),
+"- 预期 vs 实际：预期「"+v(d.expected)+"」；实际「"+v(d.actual)+"」",
+"",
+"## 定位结论",
+"- （填写定位到的层 / 触发条件，注意脱敏）",
+"",
+"## 修复思路",
+"- （填写修复方向：协议校验 / 超时兜底 / 回调去重 / 生命周期清理 等）",
+"",
+"## 回归验证",
+"- （勾选已通过的回归用例，关联第 5 块清单）",
+"",
+"## 今日收获",
+"- （沉淀一条可复用的排查经验）",
+"",
+"## 明日计划",
+"- （下一步动作）"
+  ].join("\n");
+}
+
+/* ---------- 渲染 ---------- */
+function generateAll(){
+  var d = collectData();
+  $("out-safety").textContent      = genSafety(d);
+  $("out-breakpoints").textContent = genBreakpoints(d);
+  $("out-log").textContent         = genLog(d);
+  $("out-repro").textContent       = genRepro(d);
+  $("out-regression").textContent  = genRegression(d);
+  $("out-report").textContent      = genReport(d);
+}
+
+function buildFullMarkdown(){
+  var d = collectData();
+  var dateStr = new Date().toLocaleString("zh-CN");
+  return [
+"# ASCF 脱敏排查整理",
+"",
+"> 由「ASCF 闭源框架维护排查助手」生成 · "+dateStr,
+"> 注意：以下内容应全部为脱敏信息，请勿包含源码 / 真实日志 / 客户信息。",
+"",
+"## 0. 输入摘要",
+"- 问题类型："+v(d.problemType),
+"- 复现概率："+v(d.reproRate),
+"- 影响范围："+v(d.impactScope),
+"- 问题现象："+v(d.symptom),
+"- 复现步骤："+v(d.reproSteps),
+"- 预期结果："+v(d.expected),
+"- 实际结果："+v(d.actual),
+"- 怀疑断点："+v(d.suspectPoint,"未确定"),
+"",
+"---",
+"",
+"## 1. 安全提示词（可复制给 CC / GPT）",
+"",
+genSafety(d),
+"",
+"---",
+"",
+genBreakpoints(d),
+"",
+"---",
+"",
+"## 3. 脱敏日志字段模板",
+"",
+genLog(d),
+"",
+"---",
+"",
+genRepro(d),
+"",
+"---",
+"",
+genRegression(d),
+"",
+"---",
+"",
+genReport(d),
+""
+  ].join("\n");
+}
+
+/* ---------- 复制 / 导出 / 草稿 ---------- */
+function flashBtn(btn, text){
+  if(!btn) return;
+  var old = btn.textContent;
+  btn.textContent = text;
+  btn.classList.add("copied");
+  setTimeout(function(){ btn.textContent = old; btn.classList.remove("copied"); }, 1400);
+}
+
+function fallbackCopy(text){
+  var ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "0"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  var ok = false;
+  try { ok = document.execCommand("copy"); } catch(e){ ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function copyText(text, btn){
+  if(navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(function(){
+      flashBtn(btn, "已复制 ✓");
+    }).catch(function(){
+      flashBtn(btn, fallbackCopy(text) ? "已复制 ✓" : "复制失败");
+    });
+  } else {
+    flashBtn(btn, fallbackCopy(text) ? "已复制 ✓" : "复制失败");
+  }
+}
+
+function exportMarkdown(){
+  var md = buildFullMarkdown();
+  var blob = new Blob([md], { type:"text/markdown;charset=utf-8" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  var ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+  a.href = url; a.download = "ascf-排查-"+ts+".md";
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+}
+
+function saveDraft(btn){
+  try{
+    localStorage.setItem(LS_KEY, JSON.stringify(collectData()));
+    flashBtn(btn, "已保存 ✓");
+  }catch(e){
+    flashBtn(btn, "保存失败");
+  }
+}
+
+function loadDraft(){
+  try{
+    var raw = localStorage.getItem(LS_KEY);
+    if(raw){ restoreData(JSON.parse(raw)); return true; }
+  }catch(e){}
+  return false;
+}
+
+function clearDraft(btn){
+  if(!window.confirm("确定清空草稿并重置表单？此操作不可撤销。")) return;
+  try{ localStorage.removeItem(LS_KEY); }catch(e){}
+  resetForm();
+  generateAll();
+  flashBtn(btn, "已清空 ✓");
+}
+
+function fillExample(){
+  restoreData(EXAMPLE);
+  generateAll();
+}
+
+/* ---------- 事件绑定 ---------- */
+function bindEvents(){
+  // 表单任意改动即时重算（输入小，无需防抖）
+  document.querySelectorAll("select,textarea,input").forEach(function(el){
+    el.addEventListener("input", generateAll);
+    el.addEventListener("change", generateAll);
+  });
+
+  // 各结果块复制
+  document.querySelectorAll(".copy-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var pre = $(btn.dataset.target);
+      if(pre) copyText(pre.textContent, btn);
+    });
+  });
+
+  $("btn-export").addEventListener("click", exportMarkdown);
+  $("btn-copy-all").addEventListener("click", function(){ copyText(buildFullMarkdown(), this); });
+  $("btn-example").addEventListener("click", fillExample);
+  $("btn-save").addEventListener("click", function(){ saveDraft(this); });
+  $("btn-clear").addEventListener("click", function(){ clearDraft(this); });
+}
+
+/* ---------- 启动 ---------- */
+(function init(){
+  renderChecklist();
+  bindEvents();
+  loadDraft();
+  generateAll();
+})();
+</script>
+</body>
+</html>
